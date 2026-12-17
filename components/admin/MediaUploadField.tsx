@@ -1,8 +1,9 @@
 "use client";
 
 import Image from "next/image";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { isStudioMediaSrc, studioMediaObjectName } from "@/lib/cms/validation";
 import { adminInput, adminLabel } from "./styles";
 
 const imageBuckets = ["hero", "branches", "community", "hall-of-fame", "members"] as const;
@@ -51,31 +52,77 @@ export function MediaUploadField({ name, label, kind, resource, currentUrl = "",
   const [isUploading, setIsUploading] = useState(false);
   const isImage = kind === "image";
 
+  const [local, setLocal] = useState("");
+  useEffect(() => {
+    if (!isImage || !url.startsWith("studio:")) {
+      setLocal("");
+      return;
+    }
+    let cancelled = false;
+    const path = url.slice(7);
+    let blob = "";
+    void createClient()
+      .storage.from("studio-drafts")
+      .download(path)
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (error || !data) {
+          setStatus("Không tải được ảnh nháp.");
+          return;
+        }
+        blob = URL.createObjectURL(data);
+        setLocal(blob);
+      });
+    return () => {
+      cancelled = true;
+      if (blob) URL.revokeObjectURL(blob);
+    };
+  }, [url, isImage]);
+  const shown = url.startsWith("studio:") ? local : url;
+  useEffect(() => {
+    const handle = setTimeout(
+      () =>
+        document
+          .getElementById(inputId)
+          ?.closest("form")
+          ?.dispatchEvent(new Event("input", { bubbles: true })),
+      0,
+    );
+    return () => clearTimeout(handle);
+  }, [shown, inputId]);
+
   async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.currentTarget.files?.[0];
+    const control = event.currentTarget;
+    const file = control.files?.[0];
     if (!file) return;
 
     const acceptedTypes = isImage ? allowedImageTypes : allowedVideoTypes;
     const maxSize = isImage ? 5 * 1024 * 1024 : resource === "site_images" ? 12 * 1024 * 1024 : 25 * 1024 * 1024;
     if (!acceptedTypes.includes(file.type as never) || file.size > maxSize) {
-      setStatus(isImage ? "Ảnh phải là JPEG/PNG/WebP và tối đa 5MB." : `Video phải là MP4/WebM và tối đa ${resource === "site_images" ? 12 : 25}MB.`);
-      event.currentTarget.value = "";
+      setStatus(
+        isImage ? "Ảnh phải là JPEG/PNG/WebP và tối đa 5MB." : `Video phải là MP4/WebM và tối đa ${resource === "site_images" ? 12 : 25}MB.`,
+      );
+      control.value = "";
       return;
     }
 
+    control.dataset.busy = "1";
     setIsUploading(true);
     setStatus("Đang upload lên Supabase Storage...");
     try {
-      const form = event.currentTarget.closest("form");
+      const form = control.closest("form");
       const bucket = isImage ? imageBucketFromForm(resource, form) : "videos";
       const objectPath = `${resource}/${name}/${Date.now()}-${crypto.randomUUID()}.${extensionFor(file)}`;
       const supabase = createClient();
-      const { error } = await supabase.storage.from(bucket).upload(objectPath, file, { contentType: file.type, upsert: false });
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) throw new Error("Vui lòng đăng nhập lại.");
+      const path = user.id + "/" + bucket + "/" + objectPath;
+      const { error } = await supabase.storage.from("studio-drafts").upload(path, file, { contentType: file.type, upsert: false, cacheControl: "0" });
       if (error) throw error;
-      const { data } = supabase.storage.from(bucket).getPublicUrl(objectPath);
-      setUrl(data.publicUrl);
-      setStatus("Upload xong. Bấm Lưu thay đổi để công khai metadata.");
-
+      setUrl("studio:" + path);
+      setStatus("Đã tải lên kho riêng. Lưu nháp để giữ tệp riêng tư.");
       if (!isImage) {
         const providerSelect = form?.querySelector<HTMLSelectElement>('select[name="video_provider"]');
         if (providerSelect) providerSelect.value = "upload";
@@ -83,17 +130,77 @@ export function MediaUploadField({ name, label, kind, resource, currentUrl = "",
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "Upload thất bại. Vui lòng thử lại.");
     } finally {
+      delete control.dataset.busy;
       setIsUploading(false);
-      event.currentTarget.value = "";
+      control.value = "";
     }
   }
 
+  const compact = name.startsWith("top_") || name === "album_image" || name === "recap_cover";
+  const previewSafe =
+    shown.startsWith("blob:") || url.startsWith("/images/") || studioMediaObjectName(url) !== null || /^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\//i.test(url);
+  if (compact)
+    return (
+      <div className="space-y-2 md:col-span-2">
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="relative grid h-24 w-32 cursor-pointer place-items-center overflow-hidden rounded-lg border border-dashed border-violet-300/60 bg-ground text-sm text-violet-200">
+            {previewSafe ? <Image src={shown} alt={label} fill sizes="128px" unoptimized={isStudioMediaSrc(shown)} className="object-contain" /> : "+ Tải ảnh"}
+            <input
+              aria-label={label}
+              disabled={isUploading}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={handleFileChange}
+              className="absolute inset-0 cursor-pointer opacity-0"
+            />
+          </label>
+          <div className="grid gap-1 text-sm">
+            <b>{label}</b>
+            <span className="text-xs text-zinc-400">JPG, PNG, WebP · tối đa 5 MB</span>
+            {url ? (
+              <button
+                type="button"
+                className="text-left text-violet-200"
+                onClick={(event) => {
+                  const parent = event.currentTarget.closest("form");
+                  setUrl("");
+                  setStatus(null);
+                  setTimeout(() => parent?.dispatchEvent(new Event("input", { bubbles: true })), 0);
+                }}
+              >
+                Gỡ ảnh
+              </button>
+            ) : null}
+          </div>
+        </div>
+        <details>
+          <summary className="cursor-pointer text-xs text-zinc-400">Dán liên kết ảnh</summary>
+          <input
+            aria-label={label + " · URL"}
+            className={adminInput}
+            id={inputId}
+            data-preview={local}
+            name={name}
+            value={url}
+            onChange={(event) => setUrl(event.target.value)}
+          />
+        </details>
+        {status ? (
+          <p role="status" className="text-sm text-violet-200">
+            {status}
+          </p>
+        ) : null}
+      </div>
+    );
   return (
     <label className={`${adminLabel} md:col-span-2`} htmlFor={inputId}>
       {label}
-      {isImage && url ? (
+      {isImage &&
+      (shown.startsWith("blob:") ||
+        url.startsWith("/images/") ||
+        /^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\//i.test(url)) ? (
         <span className="relative mt-2 block aspect-[16/7] max-w-md overflow-hidden rounded-lg bg-ground">
-          <Image src={url} alt="Ảnh hiện tại" fill sizes="448px" className="object-cover" />
+          <Image src={shown} alt="Ảnh hiện tại" fill sizes="448px" className="object-contain" />
         </span>
       ) : null}
       <input
@@ -108,15 +215,22 @@ export function MediaUploadField({ name, label, kind, resource, currentUrl = "",
       />
       <input
         type="file"
+        aria-label={"Tải tệp · " + label}
         accept={isImage ? "image/jpeg,image/png,image/webp" : "video/mp4,video/webm"}
         disabled={isUploading}
         onChange={handleFileChange}
         className={`${adminInput} mt-2 h-auto py-2.5 file:mr-3 file:rounded-md file:border-0 file:bg-accent file:px-3 file:py-2 file:text-sm file:font-bold file:text-ground disabled:cursor-not-allowed disabled:opacity-60`}
       />
       <span className="mt-1 block text-[13px] font-normal text-zinc-400">
-        {isImage ? "JPEG, PNG hoặc WebP, tối đa 5MB." : `MP4 hoặc WebM, tối đa ${resource === "site_images" ? 12 : 25}MB. File được upload trực tiếp lên Supabase, không đi qua Vercel.`}
+        {isImage
+          ? "JPEG, PNG hoặc WebP, tối đa 5MB."
+          : `MP4 hoặc WebM, tối đa ${resource === "site_images" ? 12 : 25}MB. File được upload trực tiếp lên Supabase, không đi qua Vercel.`}
       </span>
-      {status ? <span className="mt-1 block text-[13px] font-normal text-[#d9b3ff]" role="status">{status}</span> : null}
+      {status ? (
+        <span className="mt-1 block text-[13px] font-normal text-[#d9b3ff]" role="status">
+          {status}
+        </span>
+      ) : null}
     </label>
   );
 }

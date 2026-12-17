@@ -1,4 +1,6 @@
+import Image from "next/image";
 import { gameLabel } from "@/lib/games";
+import { isStudioMediaSrc } from "@/lib/cms/validation";
 import type { ChampionPlacement } from "@/types";
 import type { LauncherData } from "./launcherTypes";
 import { Empty, Pager, SlideTitle, prizeText, rise, shortDate, useCycle } from "./slideKit";
@@ -16,7 +18,7 @@ function Podium({ placements }: { placements: ChampionPlacement[] }) {
         const place = placements.find((item) => item.position === position);
         return (
           <div key={position} className={`rise flex flex-col justify-between p-7 ${height} ${style}`} style={rise(step)}>
-            <span className="font-display text-[9rem] leading-none">{position}</span>
+            {place?.imageUrl?<div className="relative min-h-0 flex-1"><Image src={place.imageUrl} alt={place.displayName} fill sizes="30vw" className="object-contain" unoptimized={isStudioMediaSrc(place.imageUrl)}/><span className="absolute left-0 top-0 rounded bg-black/80 p-2 text-xl text-white">Top {position}</span></div>:<span className="font-display text-[9rem] leading-none">{position}</span>}
             <span className="text-[2.5rem] font-extrabold leading-tight">{place?.displayName ?? "—"}</span>
           </div>
         );

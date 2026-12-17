@@ -10,7 +10,8 @@ import { tournaments } from "@/data/tournaments";
 import { communityHighlights, communityImage, contactContent, faqItems, heroContent, navigation, siteSettings } from "@/data/siteContent";
 import { isDemoEnabled } from "@/lib/demo";
 import type { ContentImage, SiteContent } from "@/types";
-import { getSupabaseContent, getSupabaseTournamentBySlug } from "./supabaseContentService";
+import { connection } from "next/server";
+import { isStagingSupabase, getSupabaseContent, getSupabaseTournamentBySlug } from "./supabaseContentService";
 import type { TournamentEvent } from "@/types";
 
 function getAvailableImage(image: ContentImage | null): ContentImage | null {
@@ -26,6 +27,7 @@ async function withOptionalDemo(content: SiteContent): Promise<SiteContent> {
 }
 
 export async function getSiteContent(): Promise<SiteContent> {
+  if (isStagingSupabase()) await connection();
   const fallback: SiteContent = {
     branches: branches.map((branch) => ({ ...branch, image: getAvailableImage(branch.image) })),
     pcTiers,
@@ -76,6 +78,7 @@ export async function getSiteContent(): Promise<SiteContent> {
       leaderboard: remote.leaderboard ?? fallback.leaderboard,
       galleryItems: remote.galleryItems ?? fallback.galleryItems,
       pcTiers: remote.pcTiers ?? fallback.pcTiers,
+ pricing: [...(remote.pcTiers??[]).flatMap(t=>t.hourlyPrice!=null?[{tierId:t.id,tier:t.name,pricePerHour:t.hourlyPrice,note:t.note??"",featured:t.featured,branchIds:[],validFrom:null,validUntil:null,promotionStatus:"standard" as const}]:[]),...fallback.pricing.filter(p=>!remote.pcTiers?.some(t=>t.hourlyPrice!=null&&(t.id===p.tierId||t.name===p.tier)))],
       tournamentEvents: remote.tournamentEvents ?? fallback.tournamentEvents,
       completedTournamentEvents: remote.completedTournamentEvents ?? fallback.completedTournamentEvents,
       faqItems: remote.faqItems ?? fallback.faqItems,
@@ -87,6 +90,7 @@ export async function getSiteContent(): Promise<SiteContent> {
 }
 
 export async function getPublishedTournamentBySlug(slug: string): Promise<TournamentEvent | null> {
+  if (isStagingSupabase()) await connection();
   try {
     const remote = await getSupabaseTournamentBySlug(slug);
     if (remote) return remote;
