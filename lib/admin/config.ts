@@ -9,13 +9,14 @@ const visibility: AdminField[] = [
 const slugField: AdminField = { name: "slug", label: "Đường dẫn (tự tạo từ tên nếu để trống)", group: "status" };
 const sortField: AdminField = { name: "sort_order", label: "Thứ tự hiển thị (số nhỏ lên trước)", type: "number", group: "status" };
 const videoProviders = [{ value: "upload", label: "Tải lên" }, { value: "youtube", label: "YouTube" }, { value: "facebook", label: "Facebook" }, { value: "external", label: "Link khác" }];
-const buckets = [{ value: "hero", label: "Ảnh đầu trang" }, { value: "branches", label: "Cơ sở" }, { value: "community", label: "Cộng đồng" }, { value: "hall-of-fame", label: "Vinh danh" }, { value: "members", label: "Hội viên" }];
+const buckets = [{ value: "hero", label: "Ảnh đầu trang" }, { value: "branches", label: "Cơ sở" }, { value: "community", label: "Cộng đồng" }, { value: "hall-of-fame", label: "Vinh danh hội viên" }, { value: "members", label: "Hội viên" }];
 
 const branchFields: AdminField[] = [
   { name: "name", label: "Tên cơ sở", required: true },
   { name: "area", label: "Khu vực", required: true },
   { name: "address", label: "Địa chỉ", type: "textarea", required: true },
   { name: "phone", label: "Hotline" },
+  { name: "hub_hide_hotline", label: "Ẩn hotline trên màn hình trong quán (Hub). Không tích thì hotline hiện bình thường", type: "checkbox", group: "status" },
   { name: "opening_hours", label: "Giờ mở cửa" },
   { name: "map_url", label: "Link Google Maps" },
   { name: "image_url", label: "Ảnh cơ sở", type: "image", group: "media" },
@@ -30,7 +31,8 @@ const branchFields: AdminField[] = [
 const promotionFields: AdminField[] = [
   { name: "name", label: "Tên chương trình", required: true },
   { name: "promotion_type", label: "Loại chương trình", type: "select", options: [{ value: "combo", label: "Combo giờ chơi" }, { value: "topup_bonus", label: "Ưu đãi nạp tiền" }, { value: "gift", label: "Tặng quà" }, { value: "event", label: "Sự kiện" }, { value: "discount", label: "Giảm giá" }, { value: "other", label: "Khác" }] },
-  { name: "price", label: "Giá combo (đồng)", type: "number" },
+  { name: "display_group", label: "Hiển thị ở màn hình trong quán (Hub)", type: "select", options: [{ value: "month", label: "Ưu đãi trong tháng" }, { value: "dodonew", label: "Gói quà trên app Dodonew (khách mua trên app)" }] },
+  { name: "price", label: "Giá combo, hoặc giá mua gói quà (đồng)", type: "number" },
   { name: "promotion_tiers", label: "Bảng mốc nạp", type: "promotion-tiers" },
   { name: "highlight_1", label: "Quyền lợi 1", group: "details" },
   { name: "highlight_2", label: "Quyền lợi 2", group: "details" },
@@ -40,7 +42,7 @@ const promotionFields: AdminField[] = [
   { name: "note", label: "Ghi chú, điều kiện", type: "textarea", group: "details" },
   { name: "valid_from", label: "Bắt đầu", type: "date", group: "details" },
   { name: "valid_until", label: "Kết thúc", type: "date", group: "details" },
-  { name: "branch_scope", label: "Cơ sở áp dụng", group: "details" },
+  { name: "branch_scope", label: "Phạm vi cũ (chỉ dùng khi chưa chọn cơ sở)", group: "details" },
   { name: "image_url", label: "Ảnh khuyến mãi", type: "image", group: "media" },
   { name: "featured", label: "Nổi bật", type: "checkbox", group: "status" },
   slugField,
@@ -68,8 +70,9 @@ const tournamentFields: AdminField[] = [
   { name: "prize_second", label: "Giải Nhì", group: "details" },
   { name: "prize_third", label: "Giải Ba", group: "details" },
   { name: "registration_url", label: "Link đăng ký", type: "url", group: "details" },
-  { name: "registration_open", label: "Mở đăng ký (cần có link đăng ký)", type: "checkbox", group: "details" },
   { name: "registration_closes_at", label: "Hạn chót đăng ký (để trống nếu không giới hạn)", type: "datetime-local", group: "details" },
+  ...[1,2,3].map(position=>({name:"top_"+position+"_image",label:"Ảnh Top "+position,type:"image" as const})),
+  {name:"recap_cover",label:"Poster tổng kết 16:9",type:"image"},
   { name: "top_1", label: "Nhà vô địch (Top 1)", group: "details" },
   { name: "top_2", label: "Top 2", group: "details" },
   { name: "top_3", label: "Top 3", group: "details" },
@@ -130,6 +133,7 @@ const siteImageFields: AdminField[] = [
 ];
 
 const pcTierFields: AdminField[] = [
+  {name:"hourly_price",label:"Giá giờ (đ)",type:"number"},
   { name: "name", label: "Tên hạng máy", required: true },
   { name: "subtitle", label: "Mô tả ngắn" },
   { name: "cpu", label: "CPU", required: true },
@@ -183,11 +187,31 @@ const gearFields: AdminField[] = [
   { name: "branch_scope", label: "Cơ sở có sẵn", group: "details" },
   { name: "image_url", label: "Ảnh thiết bị", type: "image", group: "media" },
   { name: "image_alt", label: "Mô tả ảnh (tự lấy tên thiết bị nếu để trống)", group: "media" },
+  { name: "video_url", label: "Video giới thiệu (MP4/WebM, tối đa 25MB). Phát được cả khi mất internet", type: "video", group: "media" },
+  { name: "youtube_url", label: "Hoặc link YouTube (chỉ phát khi máy khách có internet)", type: "url", group: "media" },
+  sortField,
+  ...visibility,
+];
+
+const hubQrFields: AdminField[] = [
+  { name: "title", label: "Tiêu đề (ví dụ: Tri ân ngày thành viên)", required: true },
+  { name: "subtitle", label: "Dòng phụ (ví dụ: Quét bằng app Dodonew, nhận 20K)" },
+  { name: "image_url", label: "Ảnh mã QR (vuông, tối thiểu 600×600 px, nền sáng rõ nét)", type: "image", group: "media", required: true },
+  { name: "valid_from", label: "Bắt đầu hiện", type: "date", group: "details" },
+  { name: "valid_until", label: "Hết hạn (qua ngày này mã tự ẩn)", type: "date", group: "details" },
+  { name: "branch_scope", label: "Cơ sở áp dụng (để trống = mọi cơ sở)", group: "details" },
   sortField,
   ...visibility,
 ];
 
 export const moduleFields: Record<string, AdminField[]> = {
+  studio_items:[
+  {name:"title", label:"Tiêu đề",required:true},
+  {name:"body",label:"Nội dung",type:"textarea"},
+  {name:"starts_at",label:"Bắt đầu (giờ Việt Nam)",type:"datetime-local"},
+  {name:"ends_at",label:"Kết thúc (giờ Việt Nam)",type:"datetime-local"},
+  {name:"duration_seconds",label:"Thời lượng (giây)",type:"number"},
+  {name:"image_url",label:"Ảnh hiển thị",type:"image"},sortField,...visibility],
   branches: branchFields,
   promotions: promotionFields,
   tournaments: tournamentFields,
@@ -197,30 +221,49 @@ export const moduleFields: Record<string, AdminField[]> = {
   gallery_items: galleryFields,
   faq_items: faqFields,
   gear_items: gearFields,
+  hub_qr_codes: hubQrFields,
 };
 
 const flags = "published, verified";
 export const modules: AdminModuleConfig[] = [
+  {key:"announcements",title:"Thông báo",label:"Thông báo",resource:"studio_items"},
+  {key:"slides",title:"Nội dung trình chiếu",label:"Trình chiếu",resource:"studio_items"},
+  {key:"air",title:"Lịch phát Hub",label:"Lịch phát",resource:"studio_items"},
+  {key:"jobs",title:"Lịch thực hiện",label:"Lịch thực hiện",resource:"studio_items"},
+  {key:"recaps",title:"Tổng kết giải",label:"Tổng kết giải",resource:"tournaments"},
+  {key:"calendar",title:"Lịch áp dụng",label:"Lịch áp dụng",resource:"promotions"},
+  {key:"drafts",title:"Bản nháp",label:"Nháp & đề xuất"},
+  {key:"history",title:"Lịch sử phiên bản",label:"Lịch sử phiên bản"},
+  {key:"activity",title:"Nhật ký thao tác",label:"Nhật ký thao tác"},
   { key: "overview", label: "Tổng quan", title: "Tổng quan" },
-  { key: "media", label: "Hero & ảnh nền", title: "Hero và ảnh nền", resource: "site_images", hint: "Ảnh hoặc video đầu trang chủ. Dòng hero-main là phần đầu trang.", listColumns: `id, image_key, alt_text, media_type, ${flags}`, addLabel: "Thêm ảnh" },
+  { key: "media", label: "Banner & video", title: "Hero và ảnh nền", resource: "site_images", hint: "Ảnh hoặc video đầu trang chủ. Dòng hero-main là phần đầu trang.", listColumns: `id, image_key, alt_text, media_type, ${flags}`, addLabel: "Thêm ảnh" },
   { key: "branches", label: "Cơ sở", title: "Cơ sở", resource: "branches", listColumns: `id, slug, name, ${flags}`, addLabel: "Thêm cơ sở" },
   { key: "faq", label: "Câu hỏi thường gặp", title: "Câu hỏi thường gặp", resource: "faq_items", hint: "Mỗi dòng là một câu hỏi và câu trả lời. Chỉ nội dung đang hiển thị mới ra website.", listColumns: `id, question, ${flags}`, addLabel: "Thêm câu hỏi" },
-  { key: "promotions", label: "Khuyến mãi", title: "Khuyến mãi", resource: "promotions", hint: "Combo dùng Giá combo và Quyền lợi. Ưu đãi nạp tiền dùng Bảng mốc nạp.", listColumns: `id, slug, name, valid_until, featured, ${flags}`, addLabel: "Thêm khuyến mãi" },
+  { key: "promotions", label: "Khuyến mãi", title: "Khuyến mãi", resource: "promotions", hint: "Combo dùng Giá combo và Quyền lợi. Ưu đãi nạp tiền dùng Bảng mốc nạp.", listColumns: `id, slug, name, valid_from, valid_until, branch_scope, featured, ${flags}`, addLabel: "Thêm khuyến mãi" },
   { key: "gear", label: "Cho thuê gear", title: "Cho thuê gear", resource: "gear_items", hint: "Chuột, bàn phím, tai nghe, tay cầm... khách có thể thuê tại quầy. Không nhập giá thì website ghi Hỏi giá tại quầy.", listColumns: `id, name, category, price, price_unit, out_of_stock, ${flags}`, addLabel: "Thêm thiết bị" },
-  { key: "pc_tiers", label: "Dàn máy, cấu hình", title: "Dàn máy và cấu hình", resource: "pc_tiers", listColumns: `id, slug, name, featured, ${flags}`, addLabel: "Thêm hạng máy" },
-  { key: "tournaments", label: "Giải đấu", title: "Giải đấu", resource: "tournaments", hint: "Giải hiển thị ở mục Đấu trường theo game và theo trạng thái.", listColumns: `id, slug, name, game, status, registration_open, featured, ${flags}`, addLabel: "Thêm giải đấu" },
+  { key: "pc_tiers", label: "Dàn máy & bảng giá", title: "Dàn máy và cấu hình", resource: "pc_tiers", listColumns: `id, slug, name, featured, ${flags}`, addLabel: "Thêm hạng máy" },
+  { key: "tournaments", label: "Giải đấu", title: "Giải đấu", resource: "tournaments", hint: "Giải hiển thị ở mục Đấu trường theo game và theo trạng thái.", listColumns: `id, slug, name, game, status, registration_open, registration_url, registration_closes_at, starts_at, featured, ${flags}`, addLabel: "Thêm giải đấu" },
   { key: "leaderboard", label: "Xếp hạng tuần, tháng", title: "Xếp hạng người chơi", resource: "leaderboard_entries", hint: "Top 5 mỗi cơ sở theo tuần hoặc tháng. Dùng ô nhập nhanh để điền cả 5 người một lần.", listColumns: `id, branch_slug, period_type, period_start, rank, display_name, points, ${flags}`, addLabel: "Thêm một dòng" },
-  { key: "honors", label: "Vinh danh", title: "Hội viên vinh danh", resource: "hall_of_fame_members", listColumns: `id, display_name, tier, ${flags}`, addLabel: "Thêm hội viên" },
-  { key: "gallery", label: "Thư viện ảnh", title: "Thư viện ảnh", resource: "gallery_items", listColumns: `id, title, media_type, ${flags}`, addLabel: "Thêm ảnh hoặc video" },
+  { key: "honors", label: "Vinh danh hội viên", title: "Hội viên vinh danh", resource: "hall_of_fame_members", listColumns: `id, display_name, tier, ${flags}`, addLabel: "Thêm hội viên" },
+  { key: "gallery", label: "Thư viện media", title: "Thư viện ảnh", resource: "gallery_items", listColumns: `id, title, media_type, ${flags}`, addLabel: "Thêm ảnh hoặc video" },
+  { key: "hub_qr", label: "Mã QR", title: "QR trên màn hình trong quán", resource: "hub_qr_codes", hint: "Mã QR hiện ở màn Khiếu nại của màn hình trong quán (ví dụ Tri ân ngày thành viên). Qua ngày hết hạn mã tự ẩn. Tối đa 3 mã hiện cùng lúc.", listColumns: `id, title, valid_from, valid_until, ${flags}`, addLabel: "Thêm mã QR" },
 ];
 
 export const moduleGroups: Array<{ label: string; keys: ModuleKey[] }> = [
-  { label: "Trang chủ", keys: ["media", "branches", "faq"] },
-  { label: "Giá và ưu đãi", keys: ["promotions", "pc_tiers", "gear"] },
-  { label: "Đấu trường", keys: ["tournaments", "leaderboard", "honors", "gallery"] },
+  {label:"Website",keys:["media","branches","pc_tiers","gear","announcements","faq"]},
+  {label:"Khuyến mãi",keys:["promotions","calendar"]},
+  {label:"Đấu trường",keys:["tournaments","recaps","leaderboard","honors"]},
+  {label:"Gaming Hub",keys:["slides","air","hub_qr"]},
+  {label:"Tài nguyên",keys:["gallery"]},
+  {label:"Mây",keys:["drafts","jobs","activity","history"]},
 ];
 
 export const errorMessages: Record<string, string> = {
+  "studio-conflict":"Dữ liệu đã thay đổi. Mở lại bản mới nhất trước khi lưu.",
+  "invalid-extension":"Hạn riêng phải từ ngày kết thúc chung trở đi.",
+  "promotion-overlap":"Đã có chương trình cùng tên trùng cơ sở và thời gian. Hãy kiểm tra lịch.",
+  "duplicate-tier":"Mốc nạp bị trùng.",
+  "invalid-placement":"Cần điền tên và kiểm tra ảnh đúng thứ hạng.",
   "invalid-image": "Ảnh phải là JPEG, PNG hoặc WebP và không vượt quá 5MB.",
   "invalid-video": "Video phải là MP4 hoặc WebM và không vượt quá 25MB.",
   "invalid-media-bucket": "Nhóm ảnh không hợp lệ hoặc migration video chưa được kích hoạt.",
@@ -244,12 +287,20 @@ export const errorMessages: Record<string, string> = {
   "invalid-period-start": "Cần chọn ngày hợp lệ để xác định tuần hoặc tháng.",
   "invalid-combo-price": "Combo giờ chơi cần nhập Giá combo lớn hơn 0.",
   "invalid-gear-price": "Giá thuê phải là số từ 0 trở lên, hoặc để trống.",
+  "invalid-gear-video": "Video gear phải là file tải lên (MP4/WebM, tối đa 25MB). Muốn dùng YouTube hãy dán vào ô Link YouTube.",
+  "invalid-youtube-url": "Link YouTube không hợp lệ. Dán link dạng youtube.com/watch?v=... hoặc youtu.be/...",
+  "invalid-hub-qr-title": "Tiêu đề QR cần từ 2 đến 80 ký tự.",
+  "invalid-hub-qr-subtitle": "Dòng phụ tối đa 120 ký tự.",
+  "hub-qr-image-required": "Cần tải ảnh mã QR lên.",
+  "invalid-hub-qr-image": "Ảnh QR phải được tải lên (link Supabase Storage).",
+  "invalid-date-range": "Ngày hết hạn không được trước ngày bắt đầu.",
 };
 
 export const migrationNotices: Record<string, { module: ModuleKey; file: string; name: string }> = {
   faq_items: { module: "faq", file: "20260701_faq_admin_cms.sql", name: "Câu hỏi thường gặp" },
   leaderboard_entries: { module: "leaderboard", file: "20261109_lol_game_and_leaderboard.sql", name: "Xếp hạng" },
   gear_items: { module: "gear", file: "20261110_gear_rentals.sql", name: "Cho thuê gear" },
+  hub_qr_codes: { module: "hub_qr", file: "20261112_hub_content.sql", name: "QR màn hình trong quán" },
 };
 
 export const moduleByKey = Object.fromEntries(modules.map((module) => [module.key, module])) as Record<ModuleKey, AdminModuleConfig>;

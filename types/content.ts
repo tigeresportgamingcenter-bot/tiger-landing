@@ -34,6 +34,7 @@ export interface Branch {
 }
 
 export interface PcTier {
+  hourlyPrice?:number|null;
   id: string;
   name: string;
   subtitle: string | null;
@@ -118,6 +119,7 @@ export type HallOfFameStatus = "verified" | "placeholder";
 export type MemberTier = "Diamond" | "Platinum" | "Gold";
 
 export interface ChampionPlacement {
+  imageUrl?:string|null;
   position: 1 | 2 | 3;
   displayName: string;
 }
@@ -167,6 +169,8 @@ export interface HallOfFameContent {
 }
 
 export interface TournamentEvent {
+  recapAlbum?:ContentImage[];
+  recapCover?:ContentImage|null;
   id: string;
   slug: string;
   name: string;

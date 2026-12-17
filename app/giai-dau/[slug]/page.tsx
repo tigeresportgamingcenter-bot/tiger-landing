@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { CSSProperties } from "react";
+import { isStudioMediaSrc } from "@/lib/cms/validation";
 import { Countdown } from "@/components/ui/Countdown";
 import { LiveBadge } from "@/components/ui/LiveBadge";
 import { FadeImage } from "@/components/ui/FadeImage";
@@ -155,6 +156,8 @@ export default async function TournamentDetailPage({ params }: { params: Promise
             {!isCompleted && tournament.description ? <section className="reveal"><SectionHeading icon={FileText}>Giới thiệu giải đấu</SectionHeading><div className="mt-6"><EditorialText value={tournament.description} /></div></section> : null}
             {prizes.length || tournament.prizePool ? <section className="reveal"><SectionHeading icon={Gift}>Cơ cấu giải thưởng</SectionHeading><PrizeCards prizes={prizes} pool={tournament.prizePool} /></section> : null}
             {tournament.rules ? <section className="reveal"><SectionHeading icon={ListChecks}>Thể lệ</SectionHeading><div className="mt-6"><EditorialText value={tournament.rules} /></div></section> : null}
+            {isCompleted&&tournament.recapCover?<Image src={tournament.recapCover.src} alt={tournament.recapCover.alt} width={1280} height={720} unoptimized={isStudioMediaSrc(tournament.recapCover.src)} className="aspect-video w-full rounded-xl object-contain"/>:null}
+            {isCompleted&&tournament.recapAlbum?.length?<section><SectionHeading icon={Sparkles}>Khoảnh khắc thi đấu</SectionHeading><div className="grid gap-3 sm:grid-cols-2">{tournament.recapAlbum.map((image,i)=><a key={i} href={image.src} target="_blank" rel="noreferrer"><Image src={image.src} alt={image.alt} width={800} height={450} unoptimized={isStudioMediaSrc(image.src)} className="aspect-video w-full rounded-xl object-contain"/></a>)}</div></section>:null}
             {tournament.placements.length ? <section className="reveal"><SectionHeading icon={Medal}>Bảng vàng kết quả</SectionHeading><PlacementPodium placements={tournament.placements} /></section> : null}
             {tournament.highlights.length ? <section className="reveal"><SectionHeading icon={Sparkles}>Khoảnh khắc nổi bật</SectionHeading><HighlightList items={tournament.highlights} /></section> : null}
             {tournament.video ? <section className="reveal"><SectionHeading icon={Video} id="recap">Video recap</SectionHeading><div className="relative mt-6 aspect-video overflow-hidden rounded-3xl ring-1 ring-white/10"><MediaPreview video={tournament.video} title={`Recap ${tournament.name}`} /></div></section> : null}

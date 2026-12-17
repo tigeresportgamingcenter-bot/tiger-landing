@@ -1,5 +1,7 @@
+import Image from "next/image";
 import { Crown, Medal } from "lucide-react";
 import type { CSSProperties } from "react";
+import { isStudioMediaSrc } from "@/lib/cms/validation";
 import type { ChampionPlacement } from "@/types";
 
 const labels = { 1: "Top 1", 2: "Top 2", 3: "Top 3" } as const;
@@ -26,6 +28,7 @@ export function PlacementPodium({ placements }: { placements: ChampionPlacement[
             <span className={`flex items-center gap-2 text-sm font-bold uppercase tracking-wide ${tone.text}`}>
               {first ? <Crown className="size-5" aria-hidden="true" /> : <Medal className="size-5" aria-hidden="true" />}{labels[placement.position]}
             </span>
+            {placement.imageUrl?<Image className="mt-3 aspect-[4/3] w-full rounded-xl bg-black/30 object-contain" src={placement.imageUrl} alt={placement.displayName} width={640} height={480} unoptimized={isStudioMediaSrc(placement.imageUrl)}/>:null}
             <p className={`mt-3 font-extrabold text-white ${first ? "text-2xl" : "text-xl"}`}>{placement.displayName}</p>
           </li>
         );
